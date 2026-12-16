@@ -22,11 +22,29 @@
       <div><dt>رقم الطالب</dt><dd>{{ student.student_id }}</dd></div>
       <div><dt>رقم البصمة</dt><dd>{{ student.fingerprint_id }}</dd></div>
       <div><dt>هاتف ولي الأمر</dt><dd class="ltr">{{ student.parent_phone }}</dd></div>
+      <div><dt>حساب ولي الأمر</dt><dd>{% if parent %}{{ parent.name }} - <span class="ltr">{{ parent.email }}</span>{% else %}غير مرتبط{% endif %}</dd></div>
       <div><dt>الحافلة</dt><dd>حافلة {{ student.bus_id }}</dd></div>
       <div><dt>السائق</dt><dd>{{ bus.driver_name if bus else '-' }}</dd></div>
       <div><dt>حالة الرحلة</dt><dd>{% if bus %}{{ trip_badge(bus.trip_status) }}{% else %}-{% endif %}</dd></div>
       <div><dt>تاريخ التسجيل</dt><dd class="ltr">{{ (student.created_at or '')[:10] }}</dd></div>
     </dl>
+  </section>
+
+  <section class="panel" id="fp-panel" data-url="/students/{{ student.student_id }}/fingerprint" data-csrf="{{ csrf_token() }}">
+    <div class="panel-head">
+      <h2>بصمة الطالب</h2>
+      <span class="badge {{ 'badge-ok' if fp_enrolled else 'badge-muted' }}" id="fp-badge">{{ 'مسجّلة' if fp_enrolled else 'غير مسجّلة من اللوحة' }}</span>
+    </div>
+    <div class="panel-body">
+      <p class="muted">رقم الموقع في الحساس: <strong>{{ student.fingerprint_id }}</strong> &middot; حافلة {{ student.bus_id }}</p>
+      <p class="alert alert-warning" id="fp-note" hidden>تغيّر رقم البصمة بعد آخر تسجيل ناجح. سجّل البصمة من جديد.</p>
+      <p class="alert" id="fp-msg" role="status" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="fp-start">{{ 'إعادة تسجيل البصمة' if fp_enrolled else 'تسجيل البصمة' }}</button>
+        <button type="button" class="btn btn-danger" id="fp-cancel" hidden>إلغاء</button>
+      </div>
+      <p class="muted" style="margin-bottom:0;">تأكد أن جهاز الحافلة يعمل ومتصل بالإنترنت وأن الطالب بجانب الحساس. سيطلب الجهاز وضع الإصبع مرتين.</p>
+    </div>
   </section>
 
   <section class="panel">
@@ -49,4 +67,55 @@
       </table>
     </div>
   </section>
+
+  <script>
+  (function () {
+    var panel = document.getElementById("fp-panel");
+    var URL = panel.dataset.url, CSRF = panel.dataset.csrf;
+    var badge = document.getElementById("fp-badge"), msg = document.getElementById("fp-msg"),
+        note = document.getElementById("fp-note"), startBtn = document.getElementById("fp-start"),
+        cancelBtn = document.getElementById("fp-cancel");
+    var KIND = { pending: "warning", in_progress: "warning", done: "success", failed: "error", cancelled: "warning" };
+    var watching = false, timer = null;
+
+    function show(text, kind) { msg.textContent = text; msg.className = "alert alert-" + kind; msg.hidden = false; }
+
+    function render(d) {
+      var latest = d.latest, active = !!latest && (latest.status === "pending" || latest.status === "in_progress");
+      badge.textContent = d.enrolled ? "مسجّلة" : "غير مسجّلة من اللوحة";
+      badge.className = "badge " + (d.enrolled ? "badge-ok" : "badge-muted");
+      startBtn.textContent = d.enrolled ? "إعادة تسجيل البصمة" : "تسجيل البصمة";
+      startBtn.disabled = active;
+      cancelBtn.hidden = !active;
+      note.hidden = !d.slot_changed;
+      if (active) { watching = true; show(latest.message, KIND[latest.status]); schedule(); return; }
+      if (watching && latest) { show(latest.message, KIND[latest.status] || "warning"); watching = false; }
+      else if (!watching) { msg.hidden = true; }
+    }
+    function schedule() { clearTimeout(timer); timer = setTimeout(poll, 2000); }
+    function poll() {
+      fetch(URL, { credentials: "same-origin" })
+        .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+        .then(render)
+        .catch(function () { if (watching) schedule(); });
+    }
+    function post(path) {
+      return fetch(URL + path, { method: "POST", credentials: "same-origin", body: new URLSearchParams({ csrf_token: CSRF }) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); });
+    }
+    startBtn.addEventListener("click", function () {
+      startBtn.disabled = true;
+      post("/enroll").then(function (res) {
+        if (!res.ok) { show(res.body.message || "تعذّر بدء التسجيل.", "error"); startBtn.disabled = false; return; }
+        watching = true; poll();
+      }).catch(function () { show("تعذّر الاتصال بالخادم.", "error"); startBtn.disabled = false; });
+    });
+    cancelBtn.addEventListener("click", function () {
+      cancelBtn.disabled = true;
+      post("/cancel").then(function () { cancelBtn.disabled = false; poll(); })
+        .catch(function () { cancelBtn.disabled = false; show("تعذّر إلغاء التسجيل.", "error"); });
+    });
+    poll();
+  })();
+  </script>
 {% endblock %}

@@ -1,0 +1,40 @@
+{% extends "layout.html" %}
+
+{% block title %}{{ 'تعديل ولي أمر' if parent.parent_id else 'إضافة ولي أمر' }}{% endblock %}
+{% block page_title %}{{ 'تعديل ولي أمر' if parent.parent_id else 'إضافة ولي أمر' }}{% endblock %}
+
+{% block content %}
+  <form method="post" class="form-card" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="name">الاسم</label>
+      <input type="text" id="name" name="name" value="{{ parent.name or '' }}" required autofocus>
+    </div>
+    <div class="field">
+      <label for="email">البريد الإلكتروني (يستخدمه ولي الأمر للدخول)</label>
+      <input type="email" id="email" name="email" class="ltr" value="{{ parent.email or '' }}" required>
+    </div>
+    <div class="field">
+      <label for="password">{{ 'كلمة مرور جديدة (اتركها فارغة للإبقاء على الحالية)' if parent.parent_id else 'كلمة المرور المبدئية' }}</label>
+      <div class="input-row">
+        <input type="text" id="password" name="password" class="ltr" minlength="{{ min_password }}" maxlength="128" autocomplete="new-password" {% if not parent.parent_id %}required{% endif %}>
+        <button type="button" class="btn" id="gen">توليد كلمة مرور</button>
+      </div>
+      <small class="muted">{{ min_password }} أحرف على الأقل. سلّمها لولي الأمر، ويمكنه تغييرها من بوابته.{% if parent.parent_id %} عند تعيين كلمة جديدة يُسجَّل خروجه من أجهزته.{% endif %}</small>
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">حفظ</button>
+      <a class="btn" href="/parents">إلغاء</a>
+    </div>
+  </form>
+<script>
+document.getElementById('gen').addEventListener('click', function () {
+  var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  var values = new Uint32Array(12);
+  crypto.getRandomValues(values);
+  var out = '';
+  for (var i = 0; i < values.length; i++) out += chars[values[i] % chars.length];
+  document.getElementById('password').value = out;
+});
+</script>
+{% endblock %}

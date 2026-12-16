@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+
+{% block title %}أولياء الأمور{% endblock %}
+{% block page_title %}أولياء الأمور{% endblock %}
+
+{% block content %}
+  <div class="toolbar">
+    <span class="muted">حسابات الدخول إلى بوابة الأهل (البريد وكلمة المرور).</span>
+    <a class="btn btn-primary" href="/parents/new">إضافة ولي أمر</a>
+  </div>
+
+  <section class="panel">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>الاسم</th><th>البريد الإلكتروني</th><th>الطلاب المرتبطون</th><th></th></tr></thead>
+        <tbody>
+          {% for p in parents %}
+          <tr>
+            <td>{{ p.name }}</td>
+            <td><span class="ltr">{{ p.email }}</span></td>
+            <td>{{ children.get(p.parent_id, [])|join('، ') or '-' }}</td>
+            <td>
+              <a href="/parents/{{ p.parent_id }}/edit">تعديل</a>
+              <form method="post" action="/parents/{{ p.parent_id }}/delete" class="inline" onsubmit="return confirm('هل تريد حذف هذا الحساب؟ لن يتمكن ولي الأمر من الدخول بعد ذلك.')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="link-danger">حذف</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="empty">لا توجد حسابات بعد. أضف ولي أمر ثم اربط به طلابه.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

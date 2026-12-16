@@ -7,7 +7,7 @@ import json
 import logging
 import threading
 
-from extensions import get_supabase
+from extensions import first_row, get_supabase
 
 try:
     from pywebpush import WebPushException, webpush
@@ -33,6 +33,16 @@ def save_subscription(db, *, audience, student_id, subscription):
         db.table("push_subscriptions").insert(row).execute()
 
 
+def _family_student_ids(db, student_id):
+    """اشتراك المتصفح يُحفظ مع أحد أبناء ولي الأمر؛ فنرسل لاشتراكات كل إخوة الطالب."""
+    ids = {student_id}
+    row = first_row(db.table("students").select("parent_id").eq("student_id", student_id).limit(1).execute())
+    if row and row.get("parent_id") is not None:
+        siblings = db.table("students").select("student_id").eq("parent_id", row["parent_id"]).execute().data
+        ids.update(s["student_id"] for s in siblings)
+    return list(ids)
+
+
 def send_to_subscribers(app, notification):
     """يرسل الإشعار لكل المشتركين المعنيين، في خيط منفصل حتى لا يتأخر الرد."""
     if webpush is None or not app.config.get("VAPID_PRIVATE_KEY"):
@@ -47,7 +57,7 @@ def _send(app, notification):
                  .select("subscription_id,endpoint,p256dh,auth")
                  .eq("audience", notification["audience"]))
         if notification.get("student_id") is not None:
-            query = query.eq("student_id", notification["student_id"])
+            query = query.in_("student_id", _family_student_ids(db, notification["student_id"]))
         url = "/parent" if notification["audience"] == "parent" else "/notifications"
         payload = json.dumps({"title": "مسار", "body": notification["message"], "url": url},
                              ensure_ascii=False)

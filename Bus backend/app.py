@@ -1,7 +1,8 @@
 """نقطة تشغيل السيرفر: python app.py  أو  gunicorn app:app  (على Render)
 
 كل شي من نفس التطبيق:
-  /api/gps, /api/attendance, /api/parents/...   -> الأجهزة وبوابة الأهل (API)
+  /api/gps, /api/attendance, /api/enrollment     -> أجهزة الحافلات (API)
+  /api/parents/...                               -> بوابة الأهل (API)
   /parent                                        -> صفحة ولي الأمر
   /login, /, /students, /drivers, /attendance     -> لوحة الإدارة
   /health                                        -> فحص الحالة

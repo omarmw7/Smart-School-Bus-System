@@ -17,10 +17,21 @@
     <div class="field">
       <label for="fingerprint_id">رقم البصمة</label>
       <input type="number" id="fingerprint_id" name="fingerprint_id" min="0" value="{{ student.fingerprint_id if student.fingerprint_id is not none else '' }}" required>
+      <small class="muted">رقم موقع البصمة في ذاكرة الحساس، ولا يتكرر بين الطلاب. بعد الحفظ تسجّل البصمة من صفحة الطالب.</small>
     </div>
     <div class="field">
       <label for="parent_phone">هاتف ولي الأمر</label>
       <input type="tel" id="parent_phone" name="parent_phone" class="ltr" value="{{ student.parent_phone or '' }}" required>
+    </div>
+    <div class="field">
+      <label for="parent_id">حساب ولي الأمر (للدخول إلى بوابة الأهل)</label>
+      <select id="parent_id" name="parent_id">
+        <option value="">بدون حساب</option>
+        {% for p in parents %}
+        <option value="{{ p.parent_id }}" {% if student.parent_id|string == p.parent_id|string %}selected{% endif %}>{{ p.name }} - {{ p.email }}</option>
+        {% endfor %}
+      </select>
+      <small class="muted">أنشئ الحساب أولًا من صفحة أولياء الأمور. يمكن ربط أكثر من طالب بنفس الحساب.</small>
     </div>
     <div class="field">
       <label for="bus_id">الحافلة</label>

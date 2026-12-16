@@ -4,155 +4,181 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>بوابة ولي الأمر | مسار</title>
-<style>
-  :root {
-    --bg: #f4f6f8; --card: #ffffff; --text: #1d2733; --muted: #6b7785;
-    --brand: #1f6feb; --ok: #15803d; --warn: #b45309; --bad: #b42318; --line: #e3e8ee;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0f1419; --card: #18212b; --text: #e8edf3; --muted: #97a3b1;
-      --brand: #4c8dff; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --line: #2a3643;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #0f1419; --card: #18212b; --text: #e8edf3; --muted: #97a3b1;
-    --brand: #4c8dff; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --line: #2a3643;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, "Segoe UI", Tahoma, sans-serif; line-height: 1.6; }
-  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
-  header h1 { font-size: 18px; margin: 0; }
-  main { max-width: 640px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-  .card h2 { font-size: 16px; margin: 0 0 10px; }
-  .muted { color: var(--muted); font-size: 14px; }
-  .big { font-size: 22px; font-weight: 700; margin: 4px 0; }
-  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; border: 1px solid currentColor; }
-  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .muted-pill { color: var(--muted); }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-  label { display: block; font-size: 14px; margin: 10px 0 4px; color: var(--muted); }
-  input, select, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
-  input.ltr { direction: ltr; text-align: right; }
-  .btn { font: inherit; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; display: inline-block; }
-  .btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
-  .btn-link { background: none; border: none; color: var(--bad); padding: 4px 0; cursor: pointer; font: inherit; }
-  .btn-block { width: 100%; margin-top: 14px; }
-  .alert { padding: 10px 12px; border-radius: 8px; font-size: 14px; margin: 0; }
-  .alert-error { background: rgba(180,35,24,.1); color: var(--bad); }
-  .alert-ok { background: rgba(21,128,61,.1); color: var(--ok); }
-  .alert-warn { background: rgba(180,83,9,.12); color: var(--warn); }
-  ul.list { list-style: none; padding: 0; margin: 0; }
-  ul.list li { border-top: 1px solid var(--line); padding: 10px 0; display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
-  ul.list li:first-child { border-top: none; }
-  .hidden { display: none !important; }
-  .ltr { direction: ltr; unicode-bidi: isolate; }
-</style>
+<link rel="stylesheet" href="/static/css/style.css">
 </head>
-<body>
-<header>
-  <h1>بوابة ولي الأمر</h1>
-  <button class="btn" id="logout" type="button" hidden>تسجيل الخروج</button>
-</header>
+<body class="auth-page">
+<div class="shell">
+<div class="main">
 
-<main>
-  <!-- شاشة الدخول -->
-  <section class="card" id="login-view">
-    <h2>أدخل رمز ولي الأمر</h2>
-    <p class="muted">الرمز يصلك من إدارة المدرسة. احتفظ به في مكان آمن.</p>
-    <form id="login-form" autocomplete="off">
-      <label for="token">رمز ولي الأمر</label>
-      <input id="token" class="ltr" type="password" required autocomplete="off">
-      <label style="display:flex;gap:8px;align-items:center;margin-top:12px;">
-        <input type="checkbox" id="remember" style="width:auto;"> ابقِ الجلسة في هذا المتصفح حتى أغلقه
-      </label>
-      <button class="btn btn-primary btn-block" type="submit">دخول</button>
-    </form>
-    <p class="alert alert-error hidden" id="login-error" role="alert"></p>
-  </section>
-
-  <!-- شاشة المتابعة -->
-  <div id="app-view" class="hidden" style="display:grid;gap:14px;">
-    <section class="card" aria-live="polite">
-      <div class="row">
-        <div>
-          <div class="muted">الطالب</div>
-          <div class="big" id="student-name">—</div>
-        </div>
-        <span class="pill" id="student-state">—</span>
-      </div>
-      <p class="muted" id="state-since"></p>
-    </section>
-
-    <section class="card">
-      <h2>الحافلة</h2>
-      <p id="bus-line" class="muted">—</p>
-      <p id="bus-stale" class="alert alert-warn hidden">موقع الحافلة قديم، قد لا يكون محدَّثًا.</p>
-      <div class="row" style="margin-top:8px;">
-        <span class="muted" id="bus-updated"></span>
-        <a class="btn hidden" id="bus-map" target="_blank" rel="noopener">عرض الموقع على الخريطة</a>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>آخر حركة</h2>
-      <p id="last-event" class="muted">لا توجد حركات بعد.</p>
-    </section>
-
-    <section class="card">
-      <h2>الإشعارات</h2>
-      <button class="btn" id="enable-notif" type="button" hidden>تفعيل الإشعارات على هذا الجهاز</button>
-      <p class="muted" id="notif-msg"></p>
-      <ul class="list" id="notifications"></ul>
-    </section>
-
-    <section class="card">
-      <h2>طلب غياب أو عدم استخدام الباص</h2>
-      <form id="request-form">
-        <label for="req-type">نوع الطلب</label>
-        <select id="req-type">
-          <option value="absent">غياب</option>
-          <option value="no_bus">عدم استخدام الباص</option>
-        </select>
-        <div class="row" style="gap:10px;">
-          <div style="flex:1;min-width:140px;">
-            <label for="req-start">من تاريخ</label>
-            <input id="req-start" type="date" class="ltr" required>
-          </div>
-          <div style="flex:1;min-width:140px;">
-            <label for="req-end">إلى تاريخ (اختياري)</label>
-            <input id="req-end" type="date" class="ltr">
-          </div>
-        </div>
-        <label for="req-reason">السبب (اختياري)</label>
-        <textarea id="req-reason" rows="2" maxlength="500"></textarea>
-        <button class="btn btn-primary btn-block" type="submit">إرسال الطلب</button>
-      </form>
-      <p class="alert hidden" id="request-msg" role="status"></p>
-    </section>
-
-    <section class="card">
-      <h2>طلباتي</h2>
-      <ul class="list" id="requests"></ul>
-    </section>
-
-    <p class="muted" style="text-align:center;">يتحدّث الموقع تلقائيًا كل 30 ثانية.</p>
+<!-- شاشة الدخول: نفس تصميم صفحة دخول الإدارة -->
+<div class="auth" id="login-view">
+  <div class="auth-side">
+    <a class="brand" href="/parent"><span class="brand-mark"></span>مسار</a>
+    <div>
+      <h2>تابع ابنك من البيت إلى المدرسة.</h2>
+      <p>اعرف حالة الطالب وموقع الحافلة، وأرسل طلبات الغياب من مكان واحد.</p>
+    </div>
   </div>
-</main>
+  <div class="auth-form-wrap">
+    <div class="auth-card">
+      <h1>تسجيل الدخول</h1>
+      <p>استخدم البريد الإلكتروني وكلمة المرور اللذين أعطتك إياهما إدارة المدرسة.</p>
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="email">البريد الإلكتروني</label>
+          <input type="email" id="email" class="ltr" required autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="password">كلمة المرور</label>
+          <input type="password" id="password" required autocomplete="current-password">
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="remember"> ابقِ تسجيل الدخول في هذا الجهاز</label>
+        </div>
+        <p class="alert alert-error hidden" id="login-error" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block" id="login-btn">تسجيل الدخول</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- شاشة المتابعة -->
+<div id="app-view" class="hidden">
+  <header class="portal-header" id="portal-header">
+    <div class="portal-header-inner">
+      <a class="brand" href="/parent"><span class="brand-mark"></span><span>مسار<small>بوابة ولي الأمر</small></span></a>
+      <button class="btn" id="logout" type="button">تسجيل الخروج</button>
+    </div>
+  </header>
+
+  <main class="portal-main">
+    <section class="panel hidden" id="child-card">
+      <div class="portal-body">
+        <div class="field" style="margin:0;">
+          <label for="child-select">اختر الطالب</label>
+          <select id="child-select"></select>
+        </div>
+      </div>
+    </section>
+    <p class="alert alert-warning hidden" id="no-children" style="margin:0;">لا يوجد طالب مرتبط بحسابك بعد. تواصل مع إدارة المدرسة.</p>
+
+    <div id="child-view" style="display:grid;gap:16px;">
+      <section class="panel" aria-live="polite">
+        <div class="panel-head"><h2>حالة الطالب</h2><span class="badge" id="student-state">—</span></div>
+        <div class="portal-body">
+          <div class="muted">الطالب</div>
+          <div class="portal-name" id="student-name">—</div>
+          <p class="muted" id="state-since"></p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>الحافلة</h2></div>
+        <div class="portal-body">
+          <p id="bus-line" class="muted">—</p>
+          <p id="bus-stale" class="alert alert-warning hidden">موقع الحافلة قديم، قد لا يكون محدَّثًا.</p>
+          <div class="portal-row" style="margin-top:12px;">
+            <span class="muted" id="bus-updated"></span>
+            <a class="btn hidden" id="bus-map" target="_blank" rel="noopener">عرض الموقع على الخريطة</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>آخر حركة</h2></div>
+        <div class="portal-body"><p id="last-event" class="muted">لا توجد حركات بعد.</p></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>الإشعارات</h2></div>
+        <div class="portal-body">
+          <button class="btn" id="enable-notif" type="button" hidden>تفعيل الإشعارات على هذا الجهاز</button>
+          <p class="muted" id="notif-msg"></p>
+          <ul class="portal-list" id="notifications"></ul>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>طلب غياب أو عدم استخدام الباص</h2></div>
+        <div class="portal-body">
+          <form id="request-form">
+            <div class="field">
+              <label for="req-type">نوع الطلب</label>
+              <select id="req-type">
+                <option value="absent">غياب</option>
+                <option value="no_bus">عدم استخدام الباص</option>
+              </select>
+            </div>
+            <div class="portal-two">
+              <div class="field">
+                <label for="req-start">من تاريخ</label>
+                <input id="req-start" type="date" class="ltr" required>
+              </div>
+              <div class="field">
+                <label for="req-end">إلى تاريخ (اختياري)</label>
+                <input id="req-end" type="date" class="ltr">
+              </div>
+            </div>
+            <div class="field">
+              <label for="req-reason">السبب (اختياري)</label>
+              <textarea id="req-reason" rows="2" maxlength="500"></textarea>
+            </div>
+            <button class="btn btn-primary btn-block" type="submit">إرسال الطلب</button>
+          </form>
+          <p class="alert hidden" id="request-msg" role="status"></p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>طلباتي</h2></div>
+        <div class="portal-body"><ul class="portal-list" id="requests"></ul></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>تغيير كلمة المرور</h2></div>
+      <div class="portal-body">
+        <form id="password-form" autocomplete="off">
+          <div class="field">
+            <label for="pw-current">كلمة المرور الحالية</label>
+            <input id="pw-current" type="password" required autocomplete="current-password">
+          </div>
+          <div class="field">
+            <label for="pw-new">كلمة المرور الجديدة (8 أحرف على الأقل)</label>
+            <input id="pw-new" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+          </div>
+          <div class="field">
+            <label for="pw-confirm">أعد كتابة كلمة المرور الجديدة</label>
+            <input id="pw-confirm" type="password" required autocomplete="new-password">
+          </div>
+          <button class="btn btn-block" type="submit">حفظ كلمة المرور</button>
+        </form>
+        <p class="alert hidden" id="password-msg" role="status"></p>
+      </div>
+    </section>
+
+    <p class="muted portal-foot">يتحدّث الموقع تلقائيًا كل 30 ثانية.</p>
+  </main>
+</div>
+
+</div>
+</div>
 
 <script>
 (() => {
   const API = "/api/parents";
-  const KEY = "parentToken";
+  const KEY = "parentSession";
   const STATE_LABEL = { at_home: "في المنزل", on_bus: "في الحافلة", at_school: "في المدرسة" };
-  const STATE_CLASS = { at_home: "muted-pill", on_bus: "ok", at_school: "ok" };
+  const STATE_CLASS = { at_home: "badge-muted", on_bus: "badge-ok", at_school: "badge-ok" };
   const TRIP_LABEL = { idle: "متوقفة", on_route: "على الطريق", finished: "انتهت الرحلة" };
   const TYPE_LABEL = { absent: "غياب", no_bus: "عدم استخدام الباص" };
   const STATUS_LABEL = { pending: "قيد المراجعة", approved: "مقبول", rejected: "مرفوض", cancelled: "ملغى" };
-  const STATUS_CLASS = { pending: "warn", approved: "ok", rejected: "bad", cancelled: "muted-pill" };
+  const STATUS_CLASS = { pending: "badge-warn", approved: "badge-ok", rejected: "badge-bad", cancelled: "badge-muted" };
 
   const $ = (id) => document.getElementById(id);
   let token = null;
+  let children = [];
+  let childId = null;
   let timer = null;
 
   // ---------- تخزين الرمز (اختياري، في المتصفح فقط) ----------
@@ -173,7 +199,7 @@
 
   // ---------- طلبات الخادم ----------
   async function api(path, options = {}) {
-    const headers = { "X-Parent-Token": token, ...(options.headers || {}) };
+    const headers = { "Authorization": "Bearer " + token, ...(options.headers || {}) };
     if (options.body) headers["Content-Type"] = "application/json";
     const res = await fetch(API + path, { ...options, headers });
     let data = {};
@@ -184,6 +210,11 @@
       throw err;
     }
     return data;
+  }
+
+  // يضيف رقم الطالب المختار لطلبات بيانات الطالب
+  function cp(path) {
+    return childId == null ? path : path + (path.includes("?") ? "&" : "?") + "student_id=" + encodeURIComponent(childId);
   }
 
   // ---------- عرض (بدون innerHTML لبيانات المستخدم) ----------
@@ -200,7 +231,7 @@
   }
   function setPill(el, text, cls) {
     el.textContent = text;
-    el.className = "pill " + cls;
+    el.className = "badge " + cls;
   }
 
   function renderStatus(data) {
@@ -278,7 +309,7 @@
       const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({
         userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(public_key)
       });
-      await api("/push-subscription", { method: "POST", body: JSON.stringify(sub.toJSON()) });
+      await api(cp("/push-subscription"), { method: "POST", body: JSON.stringify(sub.toJSON()) });
       btn.hidden = true;
       note.textContent = "تم تفعيل الإشعارات على هذا الجهاز.";
     } catch (err) {
@@ -329,13 +360,13 @@
       right.style.display = "grid";
       right.style.justifyItems = "end";
       const badge = document.createElement("span");
-      badge.className = "pill " + (STATUS_CLASS[r.status] || "");
+      badge.className = "badge " + (STATUS_CLASS[r.status] || "badge-muted");
       badge.textContent = STATUS_LABEL[r.status] || r.status;
       right.appendChild(badge);
       if (r.status === "pending") {
         const cancel = document.createElement("button");
         cancel.type = "button";
-        cancel.className = "btn-link";
+        cancel.className = "link-danger";
         cancel.textContent = "إلغاء الطلب";
         cancel.addEventListener("click", () => cancelRequest(r.request_id));
         right.appendChild(cancel);
@@ -348,7 +379,7 @@
   function showMsg(id, text, kind) {
     const el = $(id);
     el.textContent = text;
-    el.className = "alert alert-" + kind;
+    el.className = "alert alert-" + ({ ok: "success", warn: "warning" }[kind] || kind);
   }
 
   // ---------- تدفق الشاشات ----------
@@ -356,29 +387,27 @@
     stopRefresh();
     $("app-view").classList.add("hidden");
     $("login-view").classList.remove("hidden");
-    $("logout").hidden = true;
     if (message) showMsg("login-error", message, "error");
-    $("token").focus();
+    $("email").focus();
   }
 
   function showApp() {
     $("login-view").classList.add("hidden");
     $("app-view").classList.remove("hidden");
-    $("logout").hidden = false;
     $("req-start").min = new Date().toISOString().slice(0, 10);
   }
 
   async function refresh() {
     try {
       const [status, reqs, notes] = await Promise.all([
-        api("/status"), api("/absence-requests"), api("/notifications")
+        api(cp("/status")), api(cp("/absence-requests")), api(cp("/notifications"))
       ]);
       renderStatus(status);
       renderRequests(reqs.requests || []);
       renderNotifications(notes.notifications || []);
       notifyNew(notes.notifications || []);
     } catch (err) {
-      if (err.status === 401) { clearToken(); showLogin("الرمز غير صالح أو منتهي. أدخل الرمز مرة أخرى."); return; }
+      if (err.status === 401) { clearToken(); showLogin("انتهت الجلسة. سجّل الدخول مرة أخرى."); return; }
       showMsg("request-msg", "تعذّر تحديث البيانات: " + err.message, "error");
     }
   }
@@ -392,34 +421,89 @@
     timer = null;
   }
 
-  async function enter(value, remember) {
+  function setupChildren() {
+    const select = $("child-select");
+    select.textContent = "";
+    for (const c of children) {
+      const opt = document.createElement("option");
+      opt.value = c.student_id;
+      opt.textContent = c.name;
+      select.appendChild(opt);
+    }
+    childId = children.length ? children[0].student_id : null;
+    $("child-card").classList.toggle("hidden", children.length < 2);
+    $("no-children").classList.toggle("hidden", children.length > 0);
+    $("child-view").classList.toggle("hidden", children.length === 0);
+  }
+
+  async function start(value, remember) {
     token = value;
     try {
-      await api("/status");
+      const me = await api("/me");
       saveToken(value, remember);
+      children = me.children || [];
+      notifSeen = null;
+      setupChildren();
       showApp();
-      await refresh();
-      startRefresh();
+      if (children.length) { await refresh(); startRefresh(); }
     } catch (err) {
-      token = null;
-      if (err.status === 401) showLogin("الرمز غير صحيح. تأكد من كتابته كما أعطته لك المدرسة.");
+      clearToken();
+      if (err.status === 401) showLogin("انتهت الجلسة. سجّل الدخول مرة أخرى.");
       else showLogin("تعذّر الاتصال بالخادم. حاول لاحقًا.");
     }
   }
 
   // ---------- الأحداث ----------
-  $("login-form").addEventListener("submit", (e) => {
+  $("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const value = $("token").value.trim();
-    $("token").value = "";
-    if (!value) return showLogin("أدخل الرمز.");
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    if (!email || !password) return showMsg("login-error", "أدخل البريد الإلكتروني وكلمة المرور.", "error");
     $("login-error").classList.add("hidden");
-    enter(value, $("remember").checked);
+    const btn = $("login-btn");
+    btn.disabled = true;
+    try {
+      const res = await fetch(API + "/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) return showMsg("login-error", data.message || "تعذّر تسجيل الدخول.", "error");
+      $("password").value = "";
+      await start(data.token, $("remember").checked);
+    } catch (_) {
+      showMsg("login-error", "تعذّر الاتصال بالخادم. حاول لاحقًا.", "error");
+    } finally {
+      btn.disabled = false;
+    }
   });
 
-  $("logout").addEventListener("click", () => {
+  $("logout").addEventListener("click", async () => {
+    try { await api("/logout", { method: "POST" }); } catch (_) {}
     clearToken();
+    children = []; childId = null;
     showLogin();
+  });
+
+  $("child-select").addEventListener("change", async (e) => {
+    childId = Number(e.target.value);
+    notifSeen = null;
+    $("request-msg").classList.add("hidden");
+    await refresh();
+  });
+
+  $("password-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const current = $("pw-current").value, next = $("pw-new").value;
+    if (next !== $("pw-confirm").value) return showMsg("password-msg", "كلمتا المرور الجديدتان غير متطابقتين.", "error");
+    try {
+      await api("/change-password", { method: "POST", body: JSON.stringify({ current_password: current, new_password: next }) });
+      $("password-form").reset();
+      showMsg("password-msg", "تم تغيير كلمة المرور. سيُطلب منك الدخول بها على الأجهزة الأخرى.", "ok");
+    } catch (err) {
+      showMsg("password-msg", err.message, "error");
+    }
   });
 
   $("request-form").addEventListener("submit", async (e) => {
@@ -431,7 +515,7 @@
     const end = $("req-end").value;
     if (end) body.end_date = end;
     try {
-      await api("/absence-requests", { method: "POST", body: JSON.stringify(body) });
+      await api(cp("/absence-requests"), { method: "POST", body: JSON.stringify(body) });
       showMsg("request-msg", "تم إرسال الطلب، وسيُراجَع من إدارة المدرسة.", "ok");
       $("request-form").reset();
       $("req-type").value = "absent";
@@ -444,7 +528,7 @@
   async function cancelRequest(id) {
     if (!confirm("هل تريد إلغاء هذا الطلب؟")) return;
     try {
-      await api("/absence-requests/" + id, { method: "DELETE" });
+      await api(cp("/absence-requests/" + id), { method: "DELETE" });
       showMsg("request-msg", "تم إلغاء الطلب.", "ok");
       await refresh();
     } catch (err) {
@@ -456,7 +540,7 @@
   const saved = loadToken();
   let remembered = false;
   try { remembered = !!localStorage.getItem(KEY); } catch (_) {}
-  if (saved) enter(saved, remembered);
+  if (saved) start(saved, remembered);
   else showLogin();
 })();
 </script>

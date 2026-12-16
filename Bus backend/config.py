@@ -40,6 +40,17 @@ class Config:
     ATTENDANCE_DEBOUNCE_SECONDS = 10    # تجاهل نفس الحركة المكررة (بصمة مزدوجة)
     STALE_LOCATION_SECONDS = 120        # بعدها يُعتبر موقع الباص قديمًا
     MAX_ABSENCE_DAYS = 30
+
+    # حسابات أولياء الأمور (بريد وكلمة مرور)
+    PARENT_SESSION_DAYS = 14            # مدة بقاء جلسة ولي الأمر قبل أن يسجّل الدخول من جديد
+    MIN_PASSWORD_LENGTH = 8
+    MAX_PASSWORD_LENGTH = 128
+    LOGIN_MAX_FAILURES = 5              # محاولات فاشلة لنفس البريد خلال النافذة التالية
+    LOGIN_WINDOW_SECONDS = 900
+
+    # تسجيل البصمات من لوحة الإدارة
+    ENROLL_PICKUP_SECONDS = 120         # لم يستلم جهاز الحافلة الطلب خلال هذه المدة: يفشل
+    ENROLL_RUN_SECONDS = 300            # توقف الجهاز عن الإرسال أثناء التسجيل: يفشل
     # مفاتيح Web Push (VAPID): تُولَّد مرة واحدة، والخاص منها سري
     VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY")
     VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY")

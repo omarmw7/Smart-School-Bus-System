@@ -15,6 +15,7 @@
       <ul class="nav">
         <li><a href="{{ url_for('admin.index') }}" class="{% if request.endpoint == 'admin.index' %}active{% endif %}">لوحة التحكم</a></li>
         <li><a href="/students" class="{% if request.path.startswith('/students') %}active{% endif %}">الطلاب</a></li>
+        <li><a href="/parents" class="{% if request.path.startswith('/parents') %}active{% endif %}">أولياء الأمور</a></li>
         <li><a href="/drivers" class="{% if request.path.startswith('/drivers') %}active{% endif %}">السائقون والحافلات</a></li>
         <li><a href="/attendance" class="{% if request.path.startswith('/attendance') %}active{% endif %}">سجل الحضور</a></li>
         <li><a href="/notifications" class="{% if request.path.startswith('/notifications') %}active{% endif %}">الإشعارات</a></li>

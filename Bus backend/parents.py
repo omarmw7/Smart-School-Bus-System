@@ -1,9 +1,12 @@
-"""بوابة أولياء الأمور: حالة الطالب، موقع الباص، وطلبات الغياب."""
+"""بوابة أولياء الأمور: الدخول بالبريد وكلمة المرور، حالة الطالب، موقع الباص، وطلبات الغياب."""
+import secrets
+import time
 from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, g, jsonify
+from werkzeug.security import check_password_hash, generate_password_hash
 
-from auth import require_parent_token
+from auth import hash_session_token, require_parent, require_parent_student
 from extensions import first_row, get_supabase
 from push import save_subscription
 from utils import ApiError, get_choice, get_date, get_text, json_body, parse_db_time
@@ -12,9 +15,129 @@ bp = Blueprint("parents", __name__, url_prefix="/api/parents")
 
 REQUEST_COLUMNS = "request_id,request_type,start_date,end_date,reason,status,created_at"
 
+# يُستخدم للمقارنة عندما لا يوجد حساب بهذا البريد، حتى لا يختلف زمن الرد ويكشف وجود البريد
+_DUMMY_HASH = generate_password_hash("not-a-real-password")
+
+# محاولات الدخول الفاشلة لكل بريد (في ذاكرة العملية الحالية)
+_failures = {}
+
+
+def _recent_failures(key):
+    cutoff = time.monotonic() - current_app.config["LOGIN_WINDOW_SECONDS"]
+    recent = [t for t in _failures.get(key, []) if t > cutoff]
+    if recent:
+        _failures[key] = recent
+    else:
+        _failures.pop(key, None)
+    return recent
+
+
+def _check_not_locked(key):
+    if len(_recent_failures(key)) >= current_app.config["LOGIN_MAX_FAILURES"]:
+        minutes = current_app.config["LOGIN_WINDOW_SECONDS"] // 60
+        raise ApiError(f"محاولات كثيرة. حاول مرة أخرى بعد {minutes} دقيقة.", 429, "too_many_attempts")
+
+
+def _record_failure(key):
+    if len(_failures) > 1000:  # لا نترك الذاكرة تكبر إذا جرّب أحدهم بريدات عشوائية كثيرة
+        for old_key in list(_failures):
+            _recent_failures(old_key)
+    _failures.setdefault(key, []).append(time.monotonic())
+
+
+def _valid_new_password(value):
+    low, high = current_app.config["MIN_PASSWORD_LENGTH"], current_app.config["MAX_PASSWORD_LENGTH"]
+    if not isinstance(value, str) or not (low <= len(value) <= high):
+        raise ApiError(f"كلمة المرور الجديدة يجب أن تكون من {low} إلى {high} حرفًا.", 400, "weak_password")
+    return value
+
+
+@bp.post("/login")
+def login():
+    """تسجيل الدخول بالبريد وكلمة المرور؛ يرجع رمز جلسة يرسله المتصفح في كل طلب."""
+    data = json_body()
+    email = get_text(data, "email", max_length=254, required=True).lower()
+    password = data.get("password")
+    if not isinstance(password, str) or not password:
+        raise ApiError("الحقل 'password' مطلوب.", 400, "missing_field")
+
+    _check_not_locked(email)
+    db = get_supabase()
+    parent = first_row(
+        db.table("parents").select("parent_id,email,name,password_hash")
+        .eq("email", email).limit(1).execute()
+    )
+    password_ok = check_password_hash(parent["password_hash"] if parent else _DUMMY_HASH, password)
+    if parent is None or not password_ok:
+        _record_failure(email)
+        raise ApiError("البريد الإلكتروني أو كلمة المرور غير صحيحة.", 401, "invalid_credentials")
+    _failures.pop(email, None)
+
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(days=current_app.config["PARENT_SESSION_DAYS"])
+    token = secrets.token_urlsafe(32)
+    # ننظّف جلسات هذا الحساب المنتهية، ثم نفتح جلسة جديدة
+    db.table("parent_sessions").delete().eq("parent_id", parent["parent_id"]).lt("expires_at", now.isoformat()).execute()
+    db.table("parent_sessions").insert({
+        "token_hash": hash_session_token(token),
+        "parent_id": parent["parent_id"],
+        "expires_at": expires.isoformat(),
+    }).execute()
+    return jsonify(ok=True, token=token, expires_at=expires.isoformat(),
+                   parent={"name": parent["name"], "email": parent["email"]})
+
+
+@bp.post("/logout")
+@require_parent
+def logout():
+    get_supabase().table("parent_sessions").delete().eq("token_hash", g.session_hash).execute()
+    return jsonify(ok=True)
+
+
+@bp.get("/me")
+@require_parent
+def me():
+    """بيانات ولي الأمر وأبناؤه (يستخدمها المتصفح للتحقق من الجلسة وعرض اختيار الابن)."""
+    children = (
+        get_supabase().table("students").select("student_id,name")
+        .eq("parent_id", g.parent["parent_id"]).order("student_id").execute().data
+    )
+    return jsonify(
+        ok=True,
+        parent={"name": g.parent["name"], "email": g.parent["email"]},
+        children=[{"student_id": c["student_id"], "name": c["name"]} for c in children],
+    )
+
+
+@bp.post("/change-password")
+@require_parent
+def change_password():
+    data = json_body()
+    current = data.get("current_password")
+    if not isinstance(current, str) or not current:
+        raise ApiError("الحقل 'current_password' مطلوب.", 400, "missing_field")
+    new = _valid_new_password(data.get("new_password"))
+
+    lock_key = f"pw:{g.parent['parent_id']}"
+    _check_not_locked(lock_key)
+    db = get_supabase()
+    row = first_row(
+        db.table("parents").select("parent_id,password_hash")
+        .eq("parent_id", g.parent["parent_id"]).limit(1).execute()
+    )
+    if row is None or not check_password_hash(row["password_hash"], current):
+        _record_failure(lock_key)
+        raise ApiError("كلمة المرور الحالية غير صحيحة.", 400, "wrong_password")
+    _failures.pop(lock_key, None)
+
+    db.table("parents").update({"password_hash": generate_password_hash(new)}).eq("parent_id", row["parent_id"]).execute()
+    # تغيير كلمة المرور يُخرج الأجهزة الأخرى، ويبقي هذا الجهاز مسجّلًا
+    db.table("parent_sessions").delete().eq("parent_id", row["parent_id"]).neq("token_hash", g.session_hash).execute()
+    return jsonify(ok=True)
+
 
 @bp.get("/status")
-@require_parent_token
+@require_parent_student
 def child_status():
     """حالة الطالب الحالية + موقع حافلته + آخر حركة."""
     db = get_supabase()
@@ -59,7 +182,7 @@ def child_status():
 
 
 @bp.post("/absence-requests")
-@require_parent_token
+@require_parent_student
 def create_absence_request():
     """طلب غياب (absent) أو عدم استخدام الباص (no_bus) ليوم أو عدة أيام."""
     data = json_body()
@@ -103,7 +226,7 @@ def create_absence_request():
 
 
 @bp.get("/absence-requests")
-@require_parent_token
+@require_parent_student
 def list_absence_requests():
     rows = (
         get_supabase().table("absence_requests").select(REQUEST_COLUMNS)
@@ -114,7 +237,7 @@ def list_absence_requests():
 
 
 @bp.post("/push-subscription")
-@require_parent_token
+@require_parent_student
 def save_push_subscription():
     """يحفظ اشتراك إشعارات المتصفح لولي الأمر (مرتبط بطالبه فقط)."""
     data = json_body()
@@ -128,7 +251,7 @@ def save_push_subscription():
 
 
 @bp.get("/notifications")
-@require_parent_token
+@require_parent_student
 def list_notifications():
     """آخر إشعارات الصعود والنزول لهذا الطالب فقط."""
     rows = (
@@ -140,7 +263,7 @@ def list_notifications():
 
 
 @bp.delete("/absence-requests/<int:request_id>")
-@require_parent_token
+@require_parent_student
 def cancel_absence_request(request_id):
     """إلغاء طلب لم تتم مراجعته بعد."""
     db = get_supabase()

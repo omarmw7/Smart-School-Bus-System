@@ -55,7 +55,7 @@ alter table students
 
 alter table students add column if not exists state_updated_at timestamptz;
 
--- رمز عشوائي طويل لكل طالب؛ يستخدمه ولي الأمر في الهيدر X-Parent-Token
+-- (قديم) رمز لكل طالب كان يستخدمه ولي الأمر؛ لم يعد مستخدمًا بعد القسم 8 ويمكن حذفه لاحقًا
 alter table students
   add column if not exists parent_token text unique not null default gen_random_uuid()::text;
 
@@ -146,3 +146,52 @@ create table if not exists push_subscriptions (
 -- ============================================================
 alter table attendance_logs add column if not exists destination text
   check (destination in ('school', 'home'));
+
+-- ============================================================
+-- 10) حسابات أولياء الأمور: الدخول بالبريد وكلمة المرور بدل parent_token
+-- ============================================================
+create table if not exists parents (
+  parent_id     int4 generated always as identity primary key,
+  email         text not null unique,
+  name          text,
+  password_hash text not null,
+  created_at    timestamptz not null default now()
+);
+
+-- جلسات الدخول: نخزّن بصمة الرمز (SHA-256) فقط
+create table if not exists parent_sessions (
+  token_hash text primary key,
+  parent_id  int4 not null references parents(parent_id),
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists parent_sessions_parent_idx on parent_sessions (parent_id);
+
+-- ربط الطالب بحساب ولي أمره (يمكن لحساب واحد أن يضم عدة طلاب)
+alter table students add column if not exists parent_id int4 references parents(parent_id);
+create index if not exists students_parent_idx on students (parent_id);
+
+-- حماية الجداول (السيرفر يستخدم service_role الذي يتجاوز RLS). مهم: parents فيه كلمات مرور مشفّرة.
+alter table parents         enable row level security;
+alter table parent_sessions enable row level security;
+
+-- ============================================================
+-- 11) تسجيل البصمات من لوحة الإدارة (طلبات يستلمها جهاز الحافلة)
+-- ============================================================
+create table if not exists fingerprint_enrollments (
+  request_id     bigint generated always as identity primary key,
+  student_id     int4 not null references students(student_id) on delete cascade,
+  bus_id         int4 not null references buses(bus_id),
+  fingerprint_id int4 not null,
+  status         text not null default 'pending'
+                 check (status in ('pending', 'in_progress', 'done', 'failed', 'cancelled')),
+  message        text,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+-- طلب واحد جارٍ فقط لكل حافلة (يمنع طلبين في نفس اللحظة)
+create unique index if not exists fingerprint_enrollments_one_active_per_bus
+  on fingerprint_enrollments (bus_id) where status in ('pending', 'in_progress');
+create index if not exists fingerprint_enrollments_student_idx
+  on fingerprint_enrollments (student_id, request_id desc);
+alter table fingerprint_enrollments enable row level security;

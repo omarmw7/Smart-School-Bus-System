@@ -7,6 +7,9 @@
   USE_FINGERPRINT    1 لتشغيل حساس R307، وغير ذلك يستخدم الكيبورد للتجربة
   FINGERPRINT_PORT   منفذ الحساس (افتراضي /dev/ttyUSB0)
 
+تسجيل البصمات من لوحة الإدارة: يسأل هذا البرنامج السيرفر كل بضع ثوانٍ، وعند طلب تسجيل
+لحافلته يطلب من الطالب وضع إصبعه مرتين على الحساس (يعمل فقط مع USE_FINGERPRINT=1).
+
 التشغيل:   python3 pi_client.py
 """
 import os
@@ -18,12 +21,15 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from fingerprint import NO_FINGER
+
 SERVER_URL = os.getenv("SERVER_URL", "http://localhost:5000").rstrip("/")
 API_KEY = os.getenv("DEVICE_API_KEY")
 BUS_ID = int(os.getenv("BUS_ID", "1"))
 GPS_INTERVAL = 5  # ثوانٍ
 USE_FINGERPRINT = os.getenv("USE_FINGERPRINT") == "1"
 FINGERPRINT_PORT = os.getenv("FINGERPRINT_PORT", "/dev/ttyUSB0")
+ENROLL_CHECK_SECONDS = 4  # كل كم ثانية (عند عدم وجود لمسة) نسأل السيرفر عن طلب تسجيل بصمة
 VALID_ACTIONS = ("board", "exit")
 VALID_DESTINATIONS = ("school", "home")
 
@@ -72,6 +78,11 @@ def gps_loop():
 
 # ---------- البصمة ----------
 _reader = None
+IDLE = object()  # لم تحدث لمسة خلال مهلة الانتظار
+
+
+class EnrollmentCancelled(Exception):
+    """ألغى المسؤول التسجيل (أو انتهى الطلب) أثناء تنفيذه."""
 
 
 def _get_reader():
@@ -90,7 +101,9 @@ def read_fingerprint():
     """
     if USE_FINGERPRINT:
         reader = _get_reader()
-        position = reader.wait_for_match()
+        position = reader.wait_for_match(timeout=ENROLL_CHECK_SECONDS)
+        if position is NO_FINGER:
+            return IDLE
         reader.wait_for_finger_removed()
         if position is None:
             print("بصمة غير معروفة.", flush=True)
@@ -114,6 +127,58 @@ def read_fingerprint():
         print("الإجراء board أو exit، والوجهة school أو home")
         return None
     return fingerprint_id, action, destination
+
+
+# ---------- تسجيل البصمات من لوحة الإدارة ----------
+def report_enrollment(request_id, state, message):
+    """يرسل تقدّم التسجيل. يرجّع False إذا ألغي الطلب أو انتهى (فنتوقف)."""
+    payload = {"bus_id": BUS_ID, "state": state, "message": message[:200]}
+    try:
+        r = session.post(f"{SERVER_URL}/api/enrollment/{request_id}/report", json=payload, timeout=5)
+    except requests.RequestException as exc:
+        print("تعذّر إرسال تقدّم التسجيل:", exc, flush=True)
+        return True  # انقطاع عابر: نكمل ولا نُفشل التسجيل
+    if r.status_code in (404, 409):
+        return False
+    if not r.ok:
+        print("رفض السيرفر تقرير التسجيل:", r.text, flush=True)
+        return True
+    return not r.json().get("cancelled")
+
+
+def run_enrollment(job):
+    request_id, slot = job["request_id"], job["fingerprint_id"]
+    print(f"تسجيل بصمة {job.get('student_name', '')} في الموقع {slot}", flush=True)
+
+    def notify(message):
+        print(message, flush=True)
+        if not report_enrollment(request_id, "progress", message):
+            raise EnrollmentCancelled()
+
+    try:
+        _get_reader().enroll_guided(slot, notify)
+    except EnrollmentCancelled:
+        print("أُلغي التسجيل.", flush=True)
+        return
+    except Exception as exc:  # فشل مفهوم الرسالة: نرسلها للوحة ليراها المسؤول
+        print("فشل التسجيل:", exc, flush=True)
+        report_enrollment(request_id, "failed", str(exc) or "فشل التسجيل.")
+        return
+    report_enrollment(request_id, "done", "تم تسجيل البصمة بنجاح.")
+    print("تم تسجيل البصمة.", flush=True)
+
+
+def check_enrollment_request():
+    """يسأل السيرفر إن كان للحافلة طلب تسجيل بصمة، وينفّذه إن وُجد."""
+    try:
+        r = session.post(f"{SERVER_URL}/api/enrollment/claim", json={"bus_id": BUS_ID}, timeout=5)
+        r.raise_for_status()
+        job = r.json().get("request")
+    except (requests.RequestException, ValueError) as exc:
+        print("تعذّر سؤال السيرفر عن تسجيل البصمة:", exc, flush=True)
+        return
+    if job:
+        run_enrollment(job)
 
 
 def send_attendance(fingerprint_id, action, destination=None):
@@ -148,6 +213,9 @@ if __name__ == "__main__":
         except Exception as exc:  # الحساس غير موصول: ننتظر ونحاول مرة ثانية
             print("خطأ في قراءة البصمة:", exc, flush=True)
             time.sleep(5)
+            continue
+        if tap is IDLE:
+            check_enrollment_request()
             continue
         if not tap:
             continue

@@ -12,7 +12,8 @@ import pytest  # noqa: E402
 import extensions  # noqa: E402
 from app import create_app  # noqa: E402
 from config import Config  # noqa: E402
-from test_api import FakeSupabase  # noqa: E402
+from test_api import FakeSupabase, parent_headers  # noqa: E402
+from werkzeug.security import generate_password_hash  # noqa: E402
 
 DEVICE = {"X-API-Key": "device-key"}
 HOME = (25.2000, 55.3000)
@@ -33,11 +34,17 @@ def fake():
     f.store["buses"][0].update(trip_status="idle", current_lat=None, current_lng=None)
     f.store["students"] = [
         {"student_id": 7, "name": "سالم", "fingerprint_id": 12, "bus_id": 1, "status": "active",
-         "parent_token": "tok-7", "current_state": "at_home", "state_updated_at": None,
+         "parent_id": 1, "current_state": "at_home", "state_updated_at": None,
          "home_lat": HOME[0], "home_lng": HOME[1], "created_at": "2026-11-01T00:00:00+00:00"},
         {"student_id": 8, "name": "ليلى", "fingerprint_id": 13, "bus_id": 1, "status": "active",
-         "parent_token": "tok-8", "current_state": "at_home", "state_updated_at": None,
+         "parent_id": 2, "current_state": "at_home", "state_updated_at": None,
          "home_lat": 25.25, "home_lng": 55.35, "created_at": "2026-11-01T00:00:00+00:00"},
+    ]
+    f.store["parents"] = [
+        {"parent_id": 1, "email": "parent@example.com", "name": "أم سالم",
+         "password_hash": generate_password_hash("correct-horse-1")},
+        {"parent_id": 2, "email": "other@example.com", "name": "أم ليلى",
+         "password_hash": generate_password_hash("correct-horse-2")},
     ]
     f.store["absence_requests"] = []
     f.store["notifications"] = []
@@ -103,7 +110,7 @@ def test_parent_sees_only_own_notifications(client, fake):
         {"notification_id": 3, "audience": "admin", "kind": "trip_finished", "message": "admin",
          "student_id": None, "bus_id": 1, "created_at": "2026-11-12T06:02:00+00:00"},
     ]
-    r = client.get("/api/parents/notifications", headers={"X-Parent-Token": "tok-7"})
+    r = client.get("/api/parents/notifications", headers=parent_headers(client))
     assert r.status_code == 200
     assert [n["message"] for n in r.get_json()["notifications"]] == ["سالم"]
 
@@ -164,17 +171,17 @@ def test_morning_first_boarding_sets_to_school_direction(client, fake):
 
 def test_parent_push_subscription_is_saved_for_own_student(client, fake):
     sub = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "P", "auth": "A"}}
-    r = client.post("/api/parents/push-subscription", headers={"X-Parent-Token": "tok-7"}, json=sub)
+    r = client.post("/api/parents/push-subscription", headers=parent_headers(client), json=sub)
     assert r.status_code == 201
     saved = fake.store["push_subscriptions"]
     assert len(saved) == 1 and saved[0]["audience"] == "parent" and saved[0]["student_id"] == 7
     # إعادة الاشتراك لنفس الجهاز تحدّث السجل ولا تكرره
-    client.post("/api/parents/push-subscription", headers={"X-Parent-Token": "tok-7"}, json=sub)
+    client.post("/api/parents/push-subscription", headers=parent_headers(client), json=sub)
     assert len(fake.store["push_subscriptions"]) == 1
 
 
 def test_push_subscription_rejects_bad_payload(client, fake):
-    r = client.post("/api/parents/push-subscription", headers={"X-Parent-Token": "tok-7"},
+    r = client.post("/api/parents/push-subscription", headers=parent_headers(client),
                     json={"endpoint": "http://insecure", "keys": {}})
     assert r.status_code == 400
 
